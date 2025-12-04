@@ -6,7 +6,6 @@ import qrcode
 from fpdf import FPDF
 from io import BytesIO
 import graphviz
-import socket
 
 # --- PAGE CONFIGURATION ---
 st.set_page_config(
@@ -16,19 +15,9 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- UTILITY: GET LOCAL IP ---
-def get_local_ip():
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
-    except:
-        return "localhost"
-
 # --- BRANDING ---
 LOGO_URL = "https://img.icons8.com/color/96/fire-element.png" 
+APP_URL = "https://ecopyro-solutions-ubum5fbvskbrymdyst2q3c.streamlit.app/"
 
 # --- LOAD MODEL ---
 @st.cache_resource
@@ -253,18 +242,12 @@ if page == "🏠 Simulator":
             st.divider()
             st.markdown("#### 📱 Share App")
             
-            # QR CODE
-            local_ip = get_local_ip()
-            default_url = f"http://{local_ip}:8501"
-            
-            st.caption("To share globally, deploy and paste the link below:")
-            public_url = st.text_input("Public URL (Optional)", value=default_url)
-            
-            qr_img = qrcode.make(public_url)
+            # QR CODE (Fixed to your specific URL)
+            qr_img = qrcode.make(APP_URL)
             buf = BytesIO()
             qr_img.save(buf)
             st.image(buf, width=150)
-            st.caption(f"Scans to: {public_url}")
+            st.caption(f"Scan to open App")
 
 # ==========================
 # PAGE 2: ABOUT (UPDATED)
