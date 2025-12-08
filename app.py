@@ -29,11 +29,39 @@ def load_model():
 
 model = load_model()
 
+# --- ENERGY & QUALITY CALCULATIONS ---
+def calculate_quality(data):
+    """
+    Calculates Quality Grade based on Energy Content (HHV).
+    Returns: Grade (A/B/C), Description, Color
+    """
+    c, h, o = data['C'], data['H'], data['O']
+    
+    # Internal Calculation (Dulong's Formula)
+    hhv = (0.3383 * c) + 1.422 * (h - (o / 8))
+    if hhv < 0: hhv = 0
+    
+    # Assign Grade & Simple Meaning
+    if hhv >= 25:
+        grade = "Grade A (Premium)"
+        desc = "High energy density. Excellent for industrial fuel or electricity generation."
+        color = "#2ecc71" # Green
+    elif hhv >= 15:
+        grade = "Grade B (Standard)"
+        desc = "Moderate energy density. Suitable for general heating applications."
+        color = "#f1c40f" # Yellow
+    else:
+        grade = "Grade C (Low)"
+        desc = "Low energy density. May require upgrading or mixing with other fuels."
+        color = "#e74c3c" # Red
+        
+    return grade, desc, color
+
 # --- STRICT VALIDATION LOGIC ---
 def validate_inputs(data):
     errors = []
     
-    # 1. No Negative Values Allowed
+    # 1. No Negative Values
     for key, value in data.items():
         if value < 0:
             errors.append(f"⛔ Input '{key}' cannot be negative ({value}).")
@@ -80,7 +108,7 @@ class PDFReport(FPDF):
         self.set_text_color(128)
         self.cell(0, 10, f'Page {self.page_no()}', 0, 0, 'C')
 
-def create_pdf(inputs, results, chart_image):
+def create_pdf(inputs, results, grade, desc, chart_image):
     pdf = PDFReport()
     pdf.add_page()
     pdf.set_auto_page_break(auto=True, margin=15)
@@ -90,7 +118,7 @@ def create_pdf(inputs, results, chart_image):
     pdf.cell(0, 10, "Pyrolysis Simulation Report", ln=True, align='L')
     pdf.ln(5)
     
-    # 1. Inputs (Rounded to 2 decimals)
+    # 1. Inputs
     pdf.set_fill_color(240, 240, 240)
     pdf.set_font("Arial", 'B', 12)
     pdf.cell(0, 10, " 1. Simulation Parameters", ln=True, fill=True)
@@ -112,19 +140,28 @@ def create_pdf(inputs, results, chart_image):
     pdf.multi_cell(0, 7, text_input)
     pdf.ln(5)
     
-    # 2. Results (Rounded to 2 decimals)
+    # 2. Quality Analysis (NEW SIMPLE SECTION)
     pdf.set_font("Arial", 'B', 12)
-    pdf.cell(0, 10, " 2. Predicted Yields", ln=True, fill=True)
+    pdf.cell(0, 10, " 2. Quality Grade Assessment", ln=True, fill=True)
+    pdf.ln(2)
+    
+    pdf.set_font("Arial", 'B', 11)
+    pdf.cell(0, 8, f"Fuel Grade: {grade}", ln=True)
+    
+    pdf.set_font("Arial", 'I', 10)
+    pdf.cell(0, 8, f"Assessment: {desc}", ln=True)
+    pdf.ln(5)
+
+    # 3. Results
+    pdf.set_font("Arial", 'B', 12)
+    pdf.cell(0, 10, " 3. Predicted Yields", ln=True, fill=True)
     pdf.ln(2)
     
     pdf.set_font("Arial", size=11)
-    # Table Header
     pdf.cell(60, 10, f"Product Phase", border=1, align='C')
     pdf.cell(40, 10, f"Yield (%)", border=1, align='C')
     pdf.ln()
     
-    # Rows
-    pdf.set_font("Arial", size=11)
     pdf.cell(60, 10, f"Bio-Oil (Liquid)", border=1)
     pdf.cell(40, 10, f"{results['Liquid']:.2f} %", border=1, align='C')
     pdf.ln()
@@ -137,9 +174,9 @@ def create_pdf(inputs, results, chart_image):
     pdf.cell(40, 10, f"{results['Gas']:.2f} %", border=1, align='C')
     pdf.ln(10)
 
-    # 3. Chart
+    # 4. Chart
     pdf.set_font("Arial", 'B', 12)
-    pdf.cell(0, 10, " 3. Distribution Chart", ln=True, fill=True)
+    pdf.cell(0, 10, " 4. Distribution Chart", ln=True, fill=True)
     pdf.ln(5)
     
     if chart_image:
@@ -153,12 +190,12 @@ def create_pdf(inputs, results, chart_image):
 # --- MAIN NAVIGATION ---
 st.sidebar.image(LOGO_URL, width=80)
 st.sidebar.markdown("# EcoPyro Solutions")
-page = st.sidebar.radio("Menu", ["🏠 Simulator", "About"])
+page = st.sidebar.radio("Menu", ["Simulator", "About"])
 
 # ==========================
 # PAGE 1: SIMULATOR
 # ==========================
-if page == "🏠 Simulator":
+if page == "Simulator":
     st.title("🔥 Pyrolysis Yield Simulator")
     st.caption("Advanced AI Prediction Tool by EcoPyro Solutions")
     
@@ -221,13 +258,32 @@ if page == "🏠 Simulator":
             'Gas': (raw_pred[2]/total)*100
         }
         
-        # Show Output
-        st.success("✅ Prediction Complete")
+        # Calculate Quality (NEW)
+        grade, desc, color = calculate_quality(input_dict)
+        
+        # --- RESULTS DISPLAY ---
+        st.divider()
+        st.subheader("✅ Simulation Results")
+        
+        # Row 1: Energy & Quality (SIMPLE VIEW)
+        st.markdown("#### ⚡ Output Quality")
+        st.markdown(f"""
+        <div style="background-color: {color}; padding: 20px; border-radius: 10px; text-align: center; color: white;">
+            <h2 style="margin:0;">{grade}</h2>
+            <p style="margin:0; font-size: 1.1em;">{desc}</p>
+        </div>
+        """, unsafe_allow_html=True)
+        
+        st.divider()
+        
+        # Row 2: Yields
+        st.markdown("#### 📦 Product Yields")
         k1, k2, k3 = st.columns(3)
         k1.metric("Bio-Oil", f"{res['Liquid']:.2f}%")
         k2.metric("Bio-Char", f"{res['Solid']:.2f}%")
         k3.metric("Syngas", f"{res['Gas']:.2f}%")
         
+        # Row 3: Charts & Export
         c_chart, c_qr = st.columns([2, 1])
         with c_chart:
             fig, ax = plt.subplots(figsize=(5, 3))
@@ -236,21 +292,18 @@ if page == "🏠 Simulator":
             
         with c_qr:
             st.markdown("#### 📄 Export")
-            pdf_data = create_pdf(input_dict, res, fig)
+            pdf_data = create_pdf(input_dict, res, grade, desc, fig)
             st.download_button("📥 Download Report (PDF)", pdf_data, "EcoPyro_Report.pdf", "application/pdf")
             
-            st.divider()
             st.markdown("#### 📱 Share App")
-            
-            # QR CODE (Fixed to your specific URL)
             qr_img = qrcode.make(APP_URL)
             buf = BytesIO()
             qr_img.save(buf)
             st.image(buf, width=150)
-            st.caption(f"Scan to open App")
+            st.caption(f"Scans to App")
 
 # ==========================
-# PAGE 2: ABOUT (UPDATED)
+# PAGE 2: ABOUT
 # ==========================
 elif page == "About":
     st.title("Welcome to EcoPyro Solutions")
@@ -259,8 +312,6 @@ elif page == "About":
     ### ♻️ About This Tool
     Developed by chemical engineering students, this tool helps beginners in process engineering with calculations related to **Biomass Pyrolysis** product prediction and analysis.
     """)
-    
-    st.divider()
     
     st.markdown("""
     ### 🔍 What is Pyrolysis?
@@ -296,13 +347,12 @@ elif page == "About":
     
     st.graphviz_chart(flow)
     
-    st.markdown("### 📚 Learn more about Pyrolysis")
-    
     st.divider()
     
     st.markdown("""
     ### 📊 Report Contents
     Your generated report will include:
+    * **⚡ Output Quality:** Fuel grading (A/B/C) and practical usage assessment.
     * **🔥 Yield Analysis:** Percentage breakdown of Liquid, Solid, and Gas phases.
     * **🌱 Process Summary:** Detailed list of operating conditions and feedstock composition.
     * **🏷️ Visual Analytics:** Distribution charts and data-driven insights.
@@ -325,8 +375,8 @@ elif page == "About":
     **4️⃣ Validation Check**
     The app automatically checks for logical errors
     
-    **5️⃣ Results Analysis**
-    View product yield prediction and charts
+    **5️⃣ Results & Quality**
+    View yield prediction and simplified Fuel Grade (A - Premium, B - Standard, C - Low)
     
     **6️⃣ Report Generation**
     Download detailed PDF report
